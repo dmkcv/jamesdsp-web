@@ -1,0 +1,9 @@
+desc: Simple Gain
+slider1: 0<-24,24>Gain (dB)
+
+@init
+
+@sample
+gain = pow(2, slider1 / 6);
+spl0 = spl0 * gain;
+spl1 = spl1 * gain;

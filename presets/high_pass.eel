@@ -1,0 +1,21 @@
+desc: High Pass Filter
+slider1: 80<20,500>Cutoff (Hz)
+
+@init
+prevL = 0;
+prevR = 0;
+hpL = 0;
+hpR = 0;
+
+@sample
+rc = 1 / (2 * $pi * slider1);
+dt = 1 / srate;
+alpha = rc / (rc + dt);
+
+hpL = alpha * (hpL + spl0 - prevL);
+hpR = alpha * (hpR + spl1 - prevR);
+prevL = spl0;
+prevR = spl1;
+
+spl0 = hpL;
+spl1 = hpR;

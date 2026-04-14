@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JamesDSP - web emulator</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --surface2: #0f3460;
+    --accent: #7c3aed;
+    --accent2: #a78bfa;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --border: #334155;
+    --on: #22c55e;
+    --off: #64748b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 { font-size: 1.5rem; margin-bottom: 16px; color: var(--accent2); }
+  h2 { font-size: 1rem; margin-bottom: 8px; color: var(--accent2); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex-shrink: 0; }
+
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 0.875rem;
+    transition: background 0.15s;
+  }
+  button:hover { background: #6d28d9; }
+  button:disabled { background: var(--off); cursor: default; }
+  button.stop { background: #dc2626; }
+  button.stop:hover { background: #b91c1c; }
+
+  input[type="file"] { display: none; }
+  label.file-btn {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 0.875rem;
+    transition: border-color 0.15s;
+  }
+  label.file-btn:hover { border-color: var(--accent); }
+
+  select {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    max-width: 100%;
+    min-width: 0;
+    flex: 1;
+  }
+  select:focus { outline: 1px solid var(--accent); }
+
+  .toggle {
+    position: relative;
+    width: 44px; height: 24px;
+    background: var(--off);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: var(--on); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 20px; height: 20px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .toggle.on::after { transform: translateX(20px); }
+
+  .slider-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .slider-row label { min-width: 140px; font-size: 0.8rem; color: var(--text2); }
+  .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .slider-row .val { min-width: 48px; text-align: right; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+  .status { font-size: 0.8rem; color: var(--text2); margin-left: 8px; }
+  .status.ok { color: var(--on); }
+  .status.err { color: #f87171; }
+
+  #waveform {
+    width: 100%;
+    height: 80px;
+    background: #0d1117;
+    border-radius: 8px;
+    margin-top: 8px;
+  }
+
+  .filename { font-size: 0.8rem; color: var(--text2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media (max-width: 1024px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { .grid3 { grid-template-columns: 1fr; } }
+
+  .search-box {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .search-box:focus { outline: 1px solid var(--accent); }
+  .info { font-size: 0.75rem; color: var(--text2); }
+</style>
+</head>
+<body>
+
+<h1>JamesDSP - web emulator</h1>
+
+<!-- Audio Source -->
+<div class="card">
+  <h2>Audio Source (existing music - Free Music Archive, CC BY license)</h2>
+  <div class="row">
+    <select id="musicSelect" style="flex:1;min-width:180px;">
+      <option value="">-- Select track --</option>
+    </select>
+    <label class="file-btn">
+      Or load file...
+      <input type="file" id="audioFile" accept="audio/*">
+    </label>
+    <span class="filename" id="audioName"></span>
+  </div>
+  <div class="row" style="margin-top:8px;">
+    <button id="btnPlay" disabled>Play</button>
+    <button id="btnStop" class="stop" disabled>Stop</button>
+    <button id="btnExport" disabled>Export WAV</button>
+  </div>
+  <canvas id="waveform"></canvas>
+</div>
+
+<div class="grid3">
+  <!-- Convolver -->
+  <div class="card">
+    <div class="row" style="margin-bottom: 8px;">
+      <h2 style="margin:0;flex:1;">Convolver (IR)</h2>
+      <div class="toggle" id="convToggle" title="Enable/Disable"></div>
+    </div>
+    <input type="text" class="search-box" id="convSearch" placeholder="Search convolvers...">
+    <select id="convSelect" size="6" style="width:100%;margin-bottom:8px;">
+      <option value="">-- Select IR --</option>
+    </select>
+    <div class="row" style="margin-bottom:4px;">
+      <label class="file-btn" style="font-size:0.75rem;padding:4px 10px;">
+        Or load file...
+        <input type="file" id="irFile" accept=".wav,.irs,audio/*">
+      </label>
+      <span class="filename" id="irName"></span>
+    </div>
+    <div class="slider-row">
+      <label>Dry/Wet Mix</label>
+      <input type="range" id="convMix" min="0" max="100" value="100">
+      <span class="val" id="convMixVal">100%</span>
+    </div>
+  </div>
+
+  <!-- DDC -->
+  <div class="card">
+    <div class="row" style="margin-bottom: 8px;">
+      <h2 style="margin:0;flex:1;">DDC (ViPER)</h2>
+      <div class="toggle" id="ddcToggle" title="Enable/Disable"></div>
+    </div>
+    <input type="text" class="search-box" id="ddcSearch" placeholder="Search DDC profiles...">
+    <select id="ddcSelect" size="6" style="width:100%;margin-bottom:8px;">
+      <option value="">-- Select DDC --</option>
+    </select>
+    <div class="row">
+      <label class="file-btn" style="font-size:0.75rem;padding:4px 10px;">
+        Or load .vdc...
+        <input type="file" id="ddcFile" accept=".vdc,.txt">
+      </label>
+      <span class="status" id="ddcStatus"></span>
+    </div>
+    <div class="info" id="ddcInfo" style="margin-top:6px;"></div>
+  </div>
+
+  <!-- Liveprog DSP -->
+  <div class="card">
+    <div class="row" style="margin-bottom: 8px;">
+      <h2 style="margin:0;flex:1;">Liveprog (EEL2)</h2>
+      <div class="toggle" id="eelToggle" title="Enable/Disable"></div>
+    </div>
+    <select id="eelSelect" style="width:100%;margin-bottom:8px;">
+      <option value="">-- Select script --</option>
+    </select>
+    <span class="status" id="eelStatus"></span>
+    <div id="eelSliders"></div>
+  </div>
+</div>
+
+<script src="file-lists.js"></script>
+<script>
+// ============================================================
+// State
+// ============================================================
+let audioCtx = null;
+let audioBuffer = null;
+let sourceNode = null;
+let isPlaying = false;
+let playStartTime = 0;   // audioCtx.currentTime when playback started
+let playOffset = 0;       // offset into audioBuffer (seconds) where playback started
+
+// Nodes
+let dryGain = null, wetGain = null, convolverNode = null;
+let eel2Node = null;
+let irBuffer = null;
+let convEnabled = false, eelEnabled = false;
+let ddcEnabled = false;
+let ddcCoeffs = null;
+let ddcFilterNodes = [];
+
+let eelCode = ''; // currently loaded EEL script text
+
+// UI refs
+const $ = id => document.getElementById(id);
+const audioFileEl = $('audioFile');
+const irFileEl = $('irFile');
+const ddcFileEl = $('ddcFile');
+const btnPlay = $('btnPlay');
+const btnStop = $('btnStop');
+const btnExport = $('btnExport');
+const convToggle = $('convToggle');
+const eelToggle = $('eelToggle');
+const ddcToggle = $('ddcToggle');
+const convMix = $('convMix');
+const canvas = $('waveform');
+const ctx2d = canvas.getContext('2d');
+const convSelect = $('convSelect');
+const ddcSelect = $('ddcSelect');
+const eelSelect = $('eelSelect');
+const musicSelect = $('musicSelect');
+const convSearch = $('convSearch');
+const ddcSearch = $('ddcSearch');
+
+// ============================================================
+// Populate dropdown lists from static file-lists.js
+// ============================================================
+function populateSelect(selectEl, files, searchEl, extRegex) {
+  const ext = extRegex || /\.(irs|wav|vdc|eel|mp3|ogg|flac)$/i;
+  const allOptions = files.map(f => {
+    const name = f.split('/').pop().replace(ext, '');
+    return { value: f, name };
+  });
+  function render(filter) {
+    const filt = (filter || '').toLowerCase();
+    selectEl.innerHTML = '<option value="">-- None --</option>';
+    for (const opt of allOptions) {
+      if (filt && !opt.name.toLowerCase().includes(filt)) continue;
+      const el = document.createElement('option');
+      el.value = opt.value;
+      el.textContent = opt.name;
+      selectEl.appendChild(el);
+    }
+  }
+  render('');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => render(searchEl.value));
+  }
+}
+
+if (typeof CONVOLVER_FILES !== 'undefined') populateSelect(convSelect, CONVOLVER_FILES, convSearch);
+if (typeof DDC_FILES !== 'undefined') populateSelect(ddcSelect, DDC_FILES, ddcSearch);
+if (typeof EEL_FILES !== 'undefined') populateSelect(eelSelect, EEL_FILES, null);
+if (typeof MUSIC_FILES !== 'undefined') populateSelect(musicSelect, MUSIC_FILES, null);
+
+// ============================================================
+// Audio Context initialization
+// ============================================================
+let _audioCtxReady = null;
+async function ensureAudioCtx() {
+  if (_audioCtxReady) return _audioCtxReady;
+  _audioCtxReady = (async () => {
+    audioCtx = new AudioContext();
+    await audioCtx.audioWorklet.addModule('eel2-worker.js');
+  })();
+  return _audioCtxReady;
+}
+
+// ============================================================
+// Audio loading — from dropdown or file picker
+// ============================================================
+async function loadAudioBuffer(arrayBuf, name) {
+  await ensureAudioCtx();
+  if (isPlaying) stopPlayback();
+  audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+  $('audioName').textContent = name;
+  btnPlay.disabled = false;
+  btnExport.disabled = false;
+  drawWaveform(audioBuffer);
+}
+
+musicSelect.addEventListener('change', async () => {
+  const path = musicSelect.value;
+  if (!path) return;
+  await ensureAudioCtx();
+  $('audioName').textContent = 'Loading...';
+  try {
+    const resp = await fetch(path.split('/').map(s => encodeURIComponent(s)).join('/'));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    await loadAudioBuffer(await resp.arrayBuffer(), path.split('/').pop().replace(/\.wav$/i, ''));
+  } catch(err) {
+    $('audioName').textContent = 'Error: ' + err.message;
+  }
+});
+
+audioFileEl.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  musicSelect.value = '';
+  await loadAudioBuffer(await file.arrayBuffer(), file.name);
+});
+
+// ============================================================
+// IR loading — from dropdown or file picker
+// ============================================================
+convSelect.addEventListener('change', async () => {
+  const path = convSelect.value;
+  if (!path) { irBuffer = null; $('irName').textContent = ''; return; }
+  await ensureAudioCtx();
+  try {
+    const resp = await fetch(path.split('/').map(s => encodeURIComponent(s)).join('/'));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const arrayBuf = await resp.arrayBuffer();
+    irBuffer = await audioCtx.decodeAudioData(arrayBuf);
+    $('irName').textContent = path.split('/').pop();
+    if (isPlaying) rebuildGraph();
+  } catch(err) {
+    $('irName').textContent = 'Error: ' + err.message;
+    irBuffer = null;
+  }
+});
+
+irFileEl.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  await ensureAudioCtx();
+  const arrayBuf = await file.arrayBuffer();
+  irBuffer = await audioCtx.decodeAudioData(arrayBuf);
+  $('irName').textContent = file.name;
+  convSelect.value = '';
+  if (isPlaying) rebuildGraph();
+});
+
+// ============================================================
+// DDC parsing & loading
+// ============================================================
+function parseDDC(text, sampleRate) {
+  // Pick the right SR section
+  const sr = sampleRate || 44100;
+  let targetKey = 'SR_44100';
+  if (sr >= 46000) targetKey = 'SR_48000';
+
+  // Find the line
+  const lines = text.split('\n');
+  let coeffStr = null;
+  for (const line of lines) {
+    if (line.startsWith(targetKey + ':')) {
+      coeffStr = line.slice(targetKey.length + 1).trim();
+      break;
+    }
+  }
+  // Fallback to any SR_ line
+  if (!coeffStr) {
+    for (const line of lines) {
+      if (line.startsWith('SR_')) {
+        coeffStr = line.slice(line.indexOf(':') + 1).trim();
+        break;
+      }
+    }
+  }
+  if (!coeffStr) return null;
+
+  const vals = coeffStr.split(',').map(s => parseFloat(s.trim())).filter(v => !isNaN(v));
+  const sosCount = Math.floor(vals.length / 5);
+  if (sosCount === 0) return null;
+
+  const sections = [];
+  for (let i = 0; i < sosCount; i++) {
+    const off = i * 5;
+    // VDC format: b0, -b1, b2, -a1, -a2  (negated signs for a1, a2 as stored)
+    // Actually the format stores: b0, b1_neg, b2, a1_neg, a2_neg
+    // where the transfer function uses H(z) = (b0 + b1*z^-1 + b2*z^-2) / (1 + a1*z^-1 + a2*z^-2)
+    // VDC stores: b0, -b1, b2, a1, -a2 → need to figure out actual sign convention
+    // From vdc.c: coefficients are read as b0,b1,b2,a1,a2 where a1,a2 are negated in DF2
+    // In vdc.c line ~280: df2->a1 and df2->a2 are stored as-is from file
+    // DF2 process: w = x - a1*v1 - a2*v2, y = b0*w + b1*v1 + b2*v2
+    // IIRFilterNode expects: feedforward=[b0,b1,b2], feedback=[1, a1, a2]
+    // where y = b0*x + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
+    // But DF2 stores a1,a2 as used in: w = x - a1*w[n-1] - a2*w[n-2]
+    // So feedback = [1, a1, a2] (signs already correct for IIRFilterNode which also subtracts)
+    sections.push({
+      feedforward: [vals[off], vals[off + 1], vals[off + 2]],
+      feedback: [1, -vals[off + 3], -vals[off + 4]]
+    });
+  }
+  return { sosCount, sections };
+}
+
+async function loadDDCFromText(text, name) {
+  await ensureAudioCtx();
+  ddcCoeffs = parseDDC(text, audioCtx.sampleRate);
+  if (ddcCoeffs) {
+    $('ddcStatus').textContent = 'OK';
+    $('ddcStatus').className = 'status ok';
+    $('ddcInfo').textContent = ddcCoeffs.sosCount + ' biquad sections';
+  } else {
+    $('ddcStatus').textContent = 'Parse error';
+    $('ddcStatus').className = 'status err';
+    $('ddcInfo').textContent = '';
+  }
+  if (isPlaying) rebuildGraph();
+}
+
+ddcSelect.addEventListener('change', async () => {
+  const path = ddcSelect.value;
+  if (!path) {
+    ddcCoeffs = null;
+    $('ddcStatus').textContent = ''; $('ddcInfo').textContent = '';
+    if (isPlaying) rebuildGraph();
+    return;
+  }
+  try {
+    const resp = await fetch(path.split('/').map(s => encodeURIComponent(s)).join('/'));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const text = await resp.text();
+    await loadDDCFromText(text, path.split('/').pop());
+  } catch(err) {
+    $('ddcStatus').textContent = 'Error';
+    $('ddcStatus').className = 'status err';
+    ddcCoeffs = null;
+  }
+});
+
+ddcFileEl.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  ddcSelect.value = '';
+  await loadDDCFromText(text, file.name);
+});
+
+// ============================================================
+// EEL script loading — from dropdown
+// ============================================================
+eelSelect.addEventListener('change', async () => {
+  const path = eelSelect.value;
+  if (!path) {
+    eelCode = '';
+    $('eelStatus').textContent = '';
+    $('eelSliders').innerHTML = '';
+    if (eel2Node) eel2Node.port.postMessage({ type: 'enable', value: false });
+    if (isPlaying) rebuildGraph();
+    return;
+  }
+  await ensureAudioCtx();
+  try {
+    const resp = await fetch(path.split('/').map(s => encodeURIComponent(s)).join('/'));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    eelCode = await resp.text();
+    await ensureEELNode();
+    compileEEL();
+    if (isPlaying) rebuildGraph();
+  } catch(err) {
+    $('eelStatus').textContent = 'Error: ' + err.message;
+    $('eelStatus').className = 'status err';
+  }
+});
+
+// ============================================================
+// Toggle controls
+// ============================================================
+convToggle.addEventListener('click', () => {
+  convEnabled = !convEnabled;
+  convToggle.classList.toggle('on', convEnabled);
+  if (isPlaying) rebuildGraph();
+});
+
+ddcToggle.addEventListener('click', () => {
+  ddcEnabled = !ddcEnabled;
+  ddcToggle.classList.toggle('on', ddcEnabled);
+  if (isPlaying) rebuildGraph();
+});
+
+eelToggle.addEventListener('click', () => {
+  eelEnabled = !eelEnabled;
+  eelToggle.classList.toggle('on', eelEnabled);
+  if (eel2Node) eel2Node.port.postMessage({ type: 'enable', value: eelEnabled });
+});
+
+// Dry/Wet mix
+convMix.addEventListener('input', () => {
+  const v = parseInt(convMix.value);
+  $('convMixVal').textContent = v + '%';
+  if (dryGain) dryGain.gain.value = 1 - v / 100;
+  if (wetGain) wetGain.gain.value = v / 100;
+});
+
+// ============================================================
+// Compile EEL2 script
+// ============================================================
+async function ensureEELNode() {
+  await ensureAudioCtx();
+  if (!eel2Node) {
+    eel2Node = new AudioWorkletNode(audioCtx, 'eel2-processor', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2]
+    });
+    eel2Node.port.onmessage = handleEELMessage;
+  }
+}
+
+function compileEEL() {
+  if (!eel2Node || !eelCode) return;
+  eel2Node.port.postMessage({ type: 'loadScript', code: eelCode });
+}
+
+function handleEELMessage(e) {
+  const msg = e.data;
+  if (msg.type === 'loaded') {
+    $('eelStatus').textContent = msg.desc || 'Compiled OK';
+    $('eelStatus').className = 'status ok';
+    buildSliderUI(msg.sliders);
+  } else if (msg.type === 'error') {
+    $('eelStatus').textContent = 'Error: ' + msg.message;
+    $('eelStatus').className = 'status err';
+  }
+}
+
+// ============================================================
+// Dynamic slider UI
+// ============================================================
+function buildSliderUI(sliders) {
+  const container = $('eelSliders');
+  container.innerHTML = '';
+  for (const [num, info] of Object.entries(sliders)) {
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    const label = document.createElement('label');
+    label.textContent = info.label || ('Slider ' + num);
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = info.min;
+    input.max = info.max;
+    input.step = (info.max - info.min) / 200;
+    input.value = info.default;
+    const val = document.createElement('span');
+    val.className = 'val';
+    val.textContent = info.default.toFixed(2);
+
+    input.addEventListener('input', () => {
+      val.textContent = parseFloat(input.value).toFixed(2);
+      if (eel2Node) {
+        eel2Node.port.postMessage({ type: 'setSlider', num: parseInt(num), value: parseFloat(input.value) });
+      }
+    });
+
+    row.appendChild(label);
+    row.appendChild(input);
+    row.appendChild(val);
+    container.appendChild(row);
+  }
+}
+
+// ============================================================
+// DDC filter chain builder
+// ============================================================
+function buildDDCChain(ctx) {
+  const nodes = [];
+  if (!ddcCoeffs) return nodes;
+  for (const sec of ddcCoeffs.sections) {
+    const node = ctx.createIIRFilter(sec.feedforward, sec.feedback);
+    nodes.push(node);
+  }
+  // Chain them
+  for (let i = 1; i < nodes.length; i++) {
+    nodes[i - 1].connect(nodes[i]);
+  }
+  return nodes;
+}
+
+// ============================================================
+// Audio Graph
+// ============================================================
+function buildGraph(destNode) {
+  const ctx = destNode ? null : audioCtx;
+  const dest = destNode || audioCtx.destination;
+  const c = ctx || audioCtx;
+
+  // Create source
+  sourceNode = c.createBufferSource();
+  sourceNode.buffer = audioBuffer;
+
+  // Track the current output node in the chain
+  let lastNode = sourceNode;
+
+  // Convolver (dry/wet)
+  if (convEnabled && irBuffer) {
+    dryGain = c.createGain();
+    wetGain = c.createGain();
+    const mixVal = parseInt(convMix.value) / 100;
+    dryGain.gain.value = 1 - mixVal;
+    wetGain.gain.value = mixVal;
+
+    convolverNode = c.createConvolver();
+    convolverNode.normalize = false;
+    convolverNode.buffer = irBuffer;
+
+    const merger = c.createGain();
+    lastNode.connect(dryGain);
+    lastNode.connect(convolverNode);
+    convolverNode.connect(wetGain);
+    dryGain.connect(merger);
+    wetGain.connect(merger);
+    lastNode = merger;
+  }
+
+  // DDC (cascaded IIR biquads)
+  if (ddcEnabled && ddcCoeffs) {
+    const ddcNodes = [];
+    for (const sec of ddcCoeffs.sections) {
+      ddcNodes.push(c.createIIRFilter(sec.feedforward, sec.feedback));
+    }
+    if (ddcNodes.length > 0) {
+      lastNode.connect(ddcNodes[0]);
+      for (let i = 1; i < ddcNodes.length; i++) ddcNodes[i - 1].connect(ddcNodes[i]);
+      lastNode = ddcNodes[ddcNodes.length - 1];
+      ddcFilterNodes = ddcNodes;
+    }
+  }
+
+  // EEL2 processing
+  if (eelEnabled && eel2Node) {
+    lastNode.connect(eel2Node);
+    lastNode = eel2Node;
+  }
+
+  lastNode.connect(dest);
+  return sourceNode;
+}
+
+function getCurrentOffset() {
+  if (!isPlaying || !audioCtx) return 0;
+  const elapsed = audioCtx.currentTime - playStartTime;
+  return Math.min(playOffset + elapsed, audioBuffer ? audioBuffer.duration : 0);
+}
+
+function rebuildGraph() {
+  if (!isPlaying) return;
+  const offset = getCurrentOffset();
+  // Detach onended BEFORE stop — stop() fires onended which would reset state
+  if (sourceNode) {
+    sourceNode.onended = null;
+    try { sourceNode.stop(); } catch(e) {}
+    sourceNode.disconnect();
+    sourceNode = null;
+  }
+  startPlayback(offset);
+}
+
+// ============================================================
+// Playback
+// ============================================================
+function startPlayback(offset) {
+  if (!audioBuffer) return;
+  const startAt = offset || 0;
+  if (startAt >= audioBuffer.duration) return;
+  buildGraph();
+  sourceNode.start(0, startAt);
+  playStartTime = audioCtx.currentTime;
+  playOffset = startAt;
+  sourceNode.onended = () => {
+    if (isPlaying) {
+      isPlaying = false;
+      playOffset = 0;
+      btnPlay.disabled = false;
+      btnStop.disabled = true;
+      btnPlay.textContent = 'Play';
+    }
+  };
+  isPlaying = true;
+  btnPlay.disabled = true;
+  btnStop.disabled = false;
+  btnPlay.textContent = 'Playing...';
+}
+
+function stopPlayback() {
+  if (sourceNode) {
+    try { sourceNode.stop(); } catch(e) {}
+    sourceNode.disconnect();
+    sourceNode = null;
+  }
+  isPlaying = false;
+  playOffset = 0;
+  btnPlay.disabled = !audioBuffer;
+  btnStop.disabled = true;
+  btnPlay.textContent = 'Play';
+}
+
+btnPlay.addEventListener('click', async () => {
+  await ensureAudioCtx();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  await ensureEELNode();
+  startPlayback();
+});
+
+btnStop.addEventListener('click', stopPlayback);
+
+// ============================================================
+// Export WAV
+// ============================================================
+btnExport.addEventListener('click', async () => {
+  if (!audioBuffer) return;
+  await ensureAudioCtx();
+  btnExport.disabled = true;
+  btnExport.textContent = 'Rendering...';
+
+  try {
+    const offlineCtx = new OfflineAudioContext(
+      audioBuffer.numberOfChannels,
+      audioBuffer.length,
+      audioBuffer.sampleRate
+    );
+
+    let offlineEel = null;
+    if (eelEnabled) {
+      await offlineCtx.audioWorklet.addModule('eel2-worker.js');
+      offlineEel = new AudioWorkletNode(offlineCtx, 'eel2-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2]
+      });
+      offlineEel.port.postMessage({ type: 'loadScript', code: eelCode });
+      offlineEel.port.postMessage({ type: 'enable', value: true });
+      const sliderInputs = document.querySelectorAll('#eelSliders input[type="range"]');
+      sliderInputs.forEach((inp, idx) => {
+        offlineEel.port.postMessage({ type: 'setSlider', num: idx + 1, value: parseFloat(inp.value) });
+      });
+    }
+
+    // Build offline graph
+    const src = offlineCtx.createBufferSource();
+    src.buffer = audioBuffer;
+    let lastNode = src;
+
+    if (convEnabled && irBuffer) {
+      const dryG = offlineCtx.createGain();
+      const wetG = offlineCtx.createGain();
+      const mixVal = parseInt(convMix.value) / 100;
+      dryG.gain.value = 1 - mixVal;
+      wetG.gain.value = mixVal;
+      const conv = offlineCtx.createConvolver();
+      conv.normalize = false;
+      conv.buffer = irBuffer;
+      const merger = offlineCtx.createGain();
+      lastNode.connect(dryG);
+      lastNode.connect(conv);
+      conv.connect(wetG);
+      dryG.connect(merger);
+      wetG.connect(merger);
+      lastNode = merger;
+    }
+
+    if (ddcEnabled && ddcCoeffs) {
+      const ddcNodes = ddcCoeffs.sections.map(sec =>
+        offlineCtx.createIIRFilter(sec.feedforward, sec.feedback)
+      );
+      if (ddcNodes.length > 0) {
+        lastNode.connect(ddcNodes[0]);
+        for (let i = 1; i < ddcNodes.length; i++) ddcNodes[i - 1].connect(ddcNodes[i]);
+        lastNode = ddcNodes[ddcNodes.length - 1];
+      }
+    }
+
+    if (eelEnabled && offlineEel) {
+      lastNode.connect(offlineEel);
+      lastNode = offlineEel;
+    }
+
+    lastNode.connect(offlineCtx.destination);
+    src.start(0);
+    const rendered = await offlineCtx.startRendering();
+
+    const wav = encodeWAV(rendered);
+    const blob = new Blob([wav], { type: 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'jdsp_output.wav';
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch(err) {
+    alert('Export error: ' + err.message);
+  }
+
+  btnExport.disabled = false;
+  btnExport.textContent = 'Export WAV';
+});
+
+function encodeWAV(audioBuffer) {
+  const numCh = audioBuffer.numberOfChannels;
+  const sr = audioBuffer.sampleRate;
+  const length = audioBuffer.length;
+  const bitsPerSample = 16;
+  const bytesPerSample = bitsPerSample / 8;
+  const blockAlign = numCh * bytesPerSample;
+  const byteRate = sr * blockAlign;
+  const dataSize = length * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  function writeStr(offset, str) {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  }
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numCh, true);
+  view.setUint32(24, sr, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const channels = [];
+  for (let ch = 0; ch < numCh; ch++) channels.push(audioBuffer.getChannelData(ch));
+
+  let offset = 44;
+  for (let i = 0; i < length; i++) {
+    for (let ch = 0; ch < numCh; ch++) {
+      let sample = channels[ch][i];
+      sample = Math.max(-1, Math.min(1, sample));
+      sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+      view.setInt16(offset, sample | 0, true);
+      offset += 2;
+    }
+  }
+
+  return buffer;
+}
+
+// ============================================================
+// Waveform visualization
+// ============================================================
+function drawWaveform(buf) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  ctx2d.scale(dpr, dpr);
+
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const data = buf.getChannelData(0);
+  const step = Math.ceil(data.length / w);
+
+  ctx2d.fillStyle = '#0d1117';
+  ctx2d.fillRect(0, 0, w, h);
+  ctx2d.strokeStyle = '#7c3aed';
+  ctx2d.lineWidth = 1;
+  ctx2d.beginPath();
+
+  for (let x = 0; x < w; x++) {
+    let min = 1, max = -1;
+    const start = x * step;
+    for (let j = 0; j < step && start + j < data.length; j++) {
+      const v = data[start + j];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    const yMin = (1 - max) * h / 2;
+    const yMax = (1 - min) * h / 2;
+    ctx2d.moveTo(x, yMin);
+    ctx2d.lineTo(x, yMax);
+  }
+  ctx2d.stroke();
+}
+
+// ============================================================
+// LocalStorage persistence
+// ============================================================
+function saveState() {
+  const state = {
+    convEnabled, eelEnabled, ddcEnabled,
+    convSelect: convSelect.value,
+    ddcSelect: ddcSelect.value,
+    eelSelect: eelSelect.value
+  };
+  try { localStorage.setItem('jdsp-web-state', JSON.stringify(state)); } catch(e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem('jdsp-web-state');
+    if (!raw) return;
+    const state = JSON.parse(raw);
+    if (state.convEnabled) { convEnabled = true; convToggle.classList.add('on'); }
+    if (state.eelEnabled) { eelEnabled = true; eelToggle.classList.add('on'); }
+    if (state.ddcEnabled) { ddcEnabled = true; ddcToggle.classList.add('on'); }
+    if (state.convSelect) { convSelect.value = state.convSelect; convSelect.dispatchEvent(new Event('change')); }
+    if (state.ddcSelect) { ddcSelect.value = state.ddcSelect; ddcSelect.dispatchEvent(new Event('change')); }
+    if (state.eelSelect) { eelSelect.value = state.eelSelect; eelSelect.dispatchEvent(new Event('change')); }
+  } catch(e) {}
+}
+
+loadState();
+window.addEventListener('beforeunload', saveState);
+</script>
+</body>
+</html>

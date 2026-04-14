@@ -1,0 +1,9 @@
+desc: L/R Balance
+slider1: 0<-100,100>Balance (L/R)
+
+@init
+
+@sample
+bal = slider1 / 100;
+spl0 = bal < 0 ? spl0 : spl0 * (1 - bal);
+spl1 = bal > 0 ? spl1 : spl1 * (1 + bal);

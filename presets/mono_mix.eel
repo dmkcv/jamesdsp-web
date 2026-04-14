@@ -1,0 +1,8 @@
+desc: Mono Downmix
+
+@init
+
+@sample
+mono = (spl0 + spl1) * 0.5;
+spl0 = mono;
+spl1 = mono;

@@ -1,0 +1,12 @@
+desc: Soft Clipper (Saturation)
+slider1: 3<0,18>Drive (dB)
+slider2: 0<-12,12>Output (dB)
+
+@init
+
+@sample
+drv = pow(2, slider1 / 6);
+outg = pow(2, slider2 / 6);
+
+spl0 = tanh(spl0 * drv) * outg;
+spl1 = tanh(spl1 * drv) * outg;

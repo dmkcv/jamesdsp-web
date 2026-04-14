@@ -1,0 +1,11 @@
+desc: Stereo Widener
+slider1: 50<0,100>Width (%)
+
+@init
+
+@sample
+mid = (spl0 + spl1) * 0.5;
+side = (spl0 - spl1) * 0.5;
+w = slider1 / 50;
+spl0 = mid + side * w;
+spl1 = mid - side * w;

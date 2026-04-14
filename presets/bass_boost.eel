@@ -1,0 +1,18 @@
+desc: Simple Bass Boost
+slider1: 6<0,18>Boost (dB)
+slider2: 120<40,300>Cutoff (Hz)
+
+@init
+lp0 = 0;
+lp1 = 0;
+
+@sample
+fc = slider2 / srate;
+alpha = fc / (fc + 0.159154943);
+boostLin = pow(2, slider1 / 6);
+
+lp0 = lp0 + alpha * (spl0 - lp0);
+lp1 = lp1 + alpha * (spl1 - lp1);
+
+spl0 = spl0 + lp0 * (boostLin - 1);
+spl1 = spl1 + lp1 * (boostLin - 1);

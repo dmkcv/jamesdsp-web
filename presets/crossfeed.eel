@@ -1,0 +1,17 @@
+desc: Simple Crossfeed
+slider1: 30<0,50>Crossfeed (%)
+
+@init
+lpL = 0;
+lpR = 0;
+
+@sample
+fc = 700 / srate;
+alpha = fc / (fc + 0.159154943);
+cf = slider1 / 100;
+
+lpL = lpL + alpha * (spl0 - lpL);
+lpR = lpR + alpha * (spl1 - lpR);
+
+spl0 = spl0 + lpR * cf;
+spl1 = spl1 + lpL * cf;
